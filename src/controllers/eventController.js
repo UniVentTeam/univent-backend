@@ -3,7 +3,6 @@ const Association = require('../models/Association');
 const Ticket = require('../models/Ticket'); // pentru isRegistered
 const User = require('../models/User');
 const { Parser } = require('json2csv');
-const PDFDocument = require('pdfkit');
 const { sendEventPendingEmail, sendEventStatusUpdate } = require('../utils/emailService');
 
 exports.getEvents = async (req, res) => {
@@ -605,15 +604,17 @@ exports.getParticipants = async (req, res) => {
     const tickets = await Ticket.find({ eventId }).populate("userId");
 
     // 4. construim lista de participanți conform Swagger
-    const participants = tickets.map(t => ({
-      id: t.userId._id.toString(),
-      email: t.userId.email,
-      fullName: t.userId.fullName,
-      role: t.userId.role,
-      faculty: t.userId.faculty,
-      department: t.userId.department,
-      preferences: t.userId.preferences || []
-    }));
+    const participants = tickets
+      .filter(t => t.userId) // filter out tickets where user was deleted
+      .map(t => ({
+        id: t.userId._id.toString(),
+        email: t.userId.email,
+        fullName: t.userId.fullName,
+        role: t.userId.role,
+        faculty: t.userId.faculty,
+        department: t.userId.department,
+        preferences: t.userId.preferences || []
+      }));
 
     // == JSON ==
     if (format === "json") {
@@ -623,34 +624,27 @@ exports.getParticipants = async (req, res) => {
     // == CSV ==
     if (format === "csv") {
       const { Parser } = require("json2csv");
-      const parser = new Parser();
-      const csv = parser.parse(participants);
+      const fields = [
+        { label: 'Nr.crt.', value: 'index' },
+        { label: 'Nume', value: 'fullName' },
+        { label: 'Email', value: 'email' },
+        { label: 'Facultate', value: 'faculty' }
+      ];
+
+      const participantsWithIndex = participants.map((p, index) => ({
+        index: index + 1,
+        ...p
+      }));
+
+      const parser = new Parser({ fields });
+      const csv = parser.parse(participantsWithIndex);
+
+      const safeTitle = event.title.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+      const filename = `${safeTitle}_lista_participanti.csv`;
 
       res.setHeader("Content-Type", "text/csv");
-      res.setHeader("Content-Disposition", `attachment; filename=participants.csv`);
+      res.setHeader("Content-Disposition", `attachment; filename=${filename}`);
       return res.send(csv);
-    }
-
-    // == PDF ==
-    if (format === "pdf") {
-      const PDFDocument = require("pdfkit");
-      const doc = new PDFDocument();
-
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", `attachment; filename=participants.pdf`);
-      doc.pipe(res);
-
-      doc.fontSize(18).text(`Participants for: ${event.title}`, { underline: true });
-      doc.moveDown();
-
-      participants.forEach(p => {
-        doc.fontSize(12).text(
-          `${p.fullName} | ${p.email} | ${p.role} | ${p.faculty} | ${p.department}`
-        );
-      });
-
-      doc.end();
-      return;
     }
 
     // alt format = eroare
