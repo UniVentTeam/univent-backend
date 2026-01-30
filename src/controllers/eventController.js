@@ -82,6 +82,13 @@ exports.getEvents = async (req, res) => {
       filter.startAt = {};
       if (dateFrom) filter.startAt.$gte = new Date(dateFrom);
       if (dateTo) filter.startAt.$lte = new Date(dateTo);
+    } else {
+      // 🚀 Comportament implicit: Ascunde evenimentele terminate (arată doar viitoare/în desfășurare)
+      // Aplicăm asta doar dacă căutăm evenimente PUBLICATE (feed general)
+      // și nu căutăm specific în istoric
+      if (!status || status.includes('PUBLISHED')) {
+        filter.endAt = { $gte: new Date() };
+      }
     }
 
     // ⚙ Status tehnic (Swagger)
@@ -92,6 +99,7 @@ exports.getEvents = async (req, res) => {
 
     // 3️⃣ Obținem evenimentele
     const events = await Event.find(filter)
+      .sort({ startAt: 1 }) // Sortare după data de început (cele mai apropiate primele)
       .skip(skip)
       .limit(parseInt(limit))
       .populate('organizerIds');
@@ -213,7 +221,9 @@ exports.createEvent = async (req, res) => {
       locationType: req.body.locationType,
 
       maxParticipants: req.body.maxParticipants,
-      coverImageUrl: req.file ? req.file.path : req.body.coverImageUrl, // Prioritize uploaded file
+      coverImageUrl: req.files['coverImage'] ? req.files['coverImage'][0].path : req.body.coverImageUrl,
+      documentUrl: req.files['document'] ? req.files['document'][0].path : undefined,
+      documentName: req.files['document'] ? req.files['document'][0].originalname : undefined,
       galleryImageUrls: req.body.galleryImageUrls,
       agenda: req.body.agenda,
       status: initialStatus,
@@ -344,7 +354,9 @@ exports.getEventDetails = async (req, res) => {
       locationType: event.locationType,
       currentParticipants: event.currentParticipants || 0,
       galleryImageUrls: event.galleryImageUrls || [],
-      agenda: event.agenda || []
+      agenda: event.agenda || [],
+      documentUrl: event.documentUrl,
+      documentName: event.documentName
     };
 
     res.json(response);
@@ -400,6 +412,8 @@ exports.updateEvent = async (req, res) => {
       "locationName",
       "locationType",
       "coverImageUrl",
+      "documentUrl",
+      "documentName",
       "galleryImageUrls",
       "agenda",
 
@@ -414,9 +428,15 @@ exports.updateEvent = async (req, res) => {
 
 
 
-    // Handle File Upload for Updates
-    if (req.file) {
-      event.coverImageUrl = req.file.path;
+    // Handle File Uploads for Updates
+    if (req.files) {
+      if (req.files['coverImage']) {
+        event.coverImageUrl = req.files['coverImage'][0].path;
+      }
+      if (req.files['document']) {
+        event.documentUrl = req.files['document'][0].path;
+        event.documentName = req.files['document'][0].originalname;
+      }
     }
 
     // 🔄 Dacă evenimentul era RESPIN sau CIORNĂ și se cere PENDING, actualizăm

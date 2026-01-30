@@ -18,13 +18,13 @@ const upload = require("../config/cloudinary");
 
 router.get("/", auth.optional, getEvents);
 router.get("/recommendations", auth.required, getRecommendations);
-router.post("/", auth.required, requireRole("ORGANIZER", "ADMIN"), upload.single('coverImage'), createEvent);
+router.post("/", auth.required, requireRole("ORGANIZER", "ADMIN"), upload.fields([{ name: 'coverImage', maxCount: 1 }, { name: 'document', maxCount: 1 }]), createEvent);
 router.get("/:id", auth.optional, getEventDetails);
 router.put(
   "/:id",
   auth.required,
   requireRole("ORGANIZER", "ADMIN"),
-  upload.single('coverImage'),
+  upload.fields([{ name: 'coverImage', maxCount: 1 }, { name: 'document', maxCount: 1 }]),
   updateEvent
 );
 
@@ -44,7 +44,7 @@ router.get(
   getParticipants
 );
 
-router.post("/:id/reviews", auth.required,requireRole("STUDENT"), addReview);
+router.post("/:id/reviews", auth.required, requireRole("STUDENT"), addReview);
 
 router.get("/:id/reviews", auth.optional, getReviews);
 

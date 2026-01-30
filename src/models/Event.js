@@ -34,6 +34,10 @@ const eventSchema = new mongoose.Schema({
   maxParticipants: { type: Number }, // Added field
 
   coverImageUrl: String,
+
+  documentUrl: String,
+  documentName: String,
+
   galleryImageUrls: [String],
   agenda: [agendaItemSchema],
 
