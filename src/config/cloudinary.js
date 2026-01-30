@@ -10,9 +10,23 @@ cloudinary.config({
 
 const storage = new CloudinaryStorage({
     cloudinary: cloudinary,
-    params: {
-        folder: 'univent_events', // Folder name in Cloudinary
-        allowed_formats: ['jpg', 'png', 'jpeg', 'webp'],
+    params: async (req, file) => {
+        let resource_type = 'image';
+        let allowed_formats = ['jpg', 'png', 'jpeg', 'webp'];
+
+        if (file.mimetype === 'application/pdf' ||
+            file.mimetype === 'application/msword' ||
+            file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+            resource_type = 'raw';
+            allowed_formats = ['pdf', 'doc', 'docx'];
+        }
+
+        return {
+            folder: 'univent_events',
+            resource_type: resource_type,
+            format: file.originalname.split('.').pop(), // cloudinay 'raw' needs explicit format or just extension match
+            public_id: file.fieldname + '-' + Date.now()
+        };
     },
 });
 
